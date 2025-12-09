@@ -1,0 +1,412 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Mercurio sintetizado</title>
+    
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.development.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+    <style>
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            background-color: #050505;
+            font-family: 'Courier New', Courier, monospace;
+            overflow: hidden; /* Vital para móviles */
+            color: #e0e0e0;
+            touch-action: none; /* Evita scroll al mover sliders */
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        #root { width: 100%; height: 100%; }
+
+        .container {
+            position: relative;
+            width: 100vw;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .mercury-container {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            filter: url(#goo);
+            z-index: 0;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            pointer-events: none;
+        }
+
+        /* TAMAÑOS DE MERCURIO INTACTOS */
+        .blob {
+            position: absolute;
+            background: radial-gradient(circle at 30% 30%, #e6e6e6, #8c8c8c, #1a1a1a);
+            border-radius: 50%;
+            transition: transform 0.1s ease-out;
+            box-shadow: inset -10px -10px 20px rgba(0,0,0,0.5);
+            opacity: 0.9;
+            will-change: transform; /* Optimización de rendimiento gráfico */
+        }
+
+        .interface {
+            z-index: 10;
+            background: rgba(10, 10, 10, 0.65);
+            backdrop-filter: blur(15px);
+            -webkit-backdrop-filter: blur(15px);
+            border: 1px solid rgba(255, 255, 255, 0.15);
+            border-radius: 24px;
+            padding: 30px;
+            width: 85%;
+            max-width: 420px;
+            box-shadow: 0 20px 50px rgba(0,0,0,0.7);
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+        }
+
+        .header {
+            text-align: center;
+            text-transform: uppercase;
+            letter-spacing: 3px;
+            font-size: 1.4rem;
+            color: #fff;
+            margin-bottom: 5px;
+            text-shadow: 0 0 15px rgba(255, 255, 255, 0.3);
+        }
+
+        .sub-header { font-size: 0.6em; color: #ff3333; font-weight: bold; }
+
+        .controls { display: flex; justify-content: center; margin-bottom: 5px; }
+
+        .record-btn {
+            background: transparent;
+            border: 2px solid rgba(255,255,255,0.3);
+            color: #fff;
+            width: 70px;
+            height: 70px;
+            border-radius: 50%;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.2s;
+            outline: none;
+        }
+
+        .record-btn:active { transform: scale(0.95); background: rgba(255,255,255,0.1); }
+
+        .record-btn.active {
+            border-color: #ff3333;
+            background: rgba(255, 51, 51, 0.2);
+            box-shadow: 0 0 30px rgba(255, 51, 51, 0.4);
+            animation: pulse 1.5s infinite;
+        }
+
+        @keyframes pulse {
+            0% { box-shadow: 0 0 0 0 rgba(255, 51, 51, 0.4); }
+            70% { box-shadow: 0 0 0 15px rgba(255, 51, 51, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(255, 51, 51, 0); }
+        }
+
+        .slider-group { display: flex; flex-direction: column; gap: 8px; }
+
+        .label {
+            font-size: 0.8rem;
+            display: flex; justify-content: space-between;
+            color: #bbb; font-weight: bold;
+        }
+
+        /* Sliders optimizados para dedo */
+        input[type=range] {
+            width: 100%;
+            -webkit-appearance: none;
+            appearance: none;
+            background: transparent;
+            margin: 10px 0; /* Espacio extra para toque */
+        }
+
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            height: 24px; /* Más grande para móviles */
+            width: 24px;
+            border-radius: 50%;
+            background: #fff;
+            cursor: pointer;
+            margin-top: -10px;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.5);
+        }
+
+        input[type=range]::-webkit-slider-runnable-track {
+            width: 100%; height: 4px;
+            cursor: pointer;
+            background: rgba(255,255,255,0.2);
+            border-radius: 2px;
+        }
+
+        .warning {
+            font-size: 0.65rem; color: #666; text-align: center;
+            margin-top: 5px; padding-top: 10px;
+            border-top: 1px solid rgba(255,255,255,0.1);
+        }
+
+        .footer {
+            position: absolute;
+            bottom: 20px;
+            width: 100%;
+            text-align: center;
+            font-size: 0.7rem;
+            color: rgba(255,255,255,0.3);
+            pointer-events: none;
+            letter-spacing: 1px;
+            z-index: 20;
+        }
+
+        .icon { width: 32px; height: 32px; stroke: currentColor; stroke-width: 2; fill: none; }
+        .small-icon { width: 14px; height: 14px; vertical-align: middle; margin-right: 5px; }
+    </style>
+</head>
+<body>
+
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect, useRef } = React;
+
+        // Iconos
+        const MicIcon = () => <svg className="icon" viewBox="0 0 24 24"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"></path><path d="M19 10v2a7 7 0 0 1-14 0v-2"></path><line x1="12" y1="19" x2="12" y2="23"></line><line x1="8" y1="23" x2="16" y2="23"></line></svg>;
+        const SquareIcon = () => <svg className="icon" viewBox="0 0 24 24" fill="currentColor"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect></svg>;
+        const ZapIcon = () => <svg className="small-icon" viewBox="0 0 24 24" stroke="currentColor" fill="none" strokeWidth="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg>;
+        const WaveIcon = () => <svg className="small-icon" viewBox="0 0 24 24" stroke="currentColor" fill="none" strokeWidth="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline></svg>;
+        const ActivityIcon = () => <svg className="small-icon" viewBox="0 0 24 24" stroke="currentColor" fill="none" strokeWidth="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline></svg>;
+        const Wave2Icon = () => (
+        <svg className="small-icon" viewBox="0 0 24 24" stroke="currentColor" fill="none" strokeWidth="2">
+            <polyline points="2 12 5 9 8 15 11 9 14 15 17 9 22 12" />
+        </svg>
+        );
+
+        const MercuryApp = () => {
+            const [isRecording, setIsRecording] = useState(false);
+            const [distortionAmount, setDistortionAmount] = useState(50);
+            const [modFreq, setModFreq] = useState(30);
+            const [delayTime, setDelayTime] = useState(0); // Nuevo estado para Delay
+
+            // Refs Audio
+            const audioCtxRef = useRef(null);
+            const streamRef = useRef(null);
+            const sourceRef = useRef(null);
+            const distortionNodeRef = useRef(null);
+            const oscNodeRef = useRef(null);
+            const delayNodeRef = useRef(null); // Ref Delay
+            const feedbackNodeRef = useRef(null); // Ref Feedback
+            const analyserRef = useRef(null);
+            const animationRef = useRef(null);
+
+            const startAudio = async () => {
+                try {
+                    const AudioContext = window.AudioContext || window.webkitAudioContext;
+                    audioCtxRef.current = new AudioContext();
+                    
+                    // Fix iOS audio context state
+                    if (audioCtxRef.current.state === 'suspended') {
+                        await audioCtxRef.current.resume();
+                    }
+
+                    const stream = await navigator.mediaDevices.getUserMedia({ 
+                        audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } 
+                    });
+                    streamRef.current = stream;
+                    const ctx = audioCtxRef.current;
+                    sourceRef.current = ctx.createMediaStreamSource(stream);
+                    
+                    // 1. Distorsión
+                    distortionNodeRef.current = ctx.createWaveShaper();
+                    distortionNodeRef.current.curve = makeDistortionCurve(distortionAmount);
+                    distortionNodeRef.current.oversample = '4x';
+
+                    // 2. Ring Mod
+                    oscNodeRef.current = ctx.createOscillator();
+                    oscNodeRef.current.type = 'sine';
+                    oscNodeRef.current.frequency.value = modFreq;
+                    oscNodeRef.current.start();
+                    const ringModGain = ctx.createGain();
+                    ringModGain.gain.value = 0; 
+                    oscNodeRef.current.connect(ringModGain.gain);
+
+                    // 3. NUEVO: Delay
+                    delayNodeRef.current = ctx.createDelay(1.0); // Max 1 segundo
+                    delayNodeRef.current.delayTime.value = delayTime;
+                    feedbackNodeRef.current = ctx.createGain();
+                    feedbackNodeRef.current.gain.value = 0.4; // Feedback fijo moderado
+
+                    // Conexión del loop de delay
+                    delayNodeRef.current.connect(feedbackNodeRef.current);
+                    feedbackNodeRef.current.connect(delayNodeRef.current);
+
+                    // 4. Analizador y Master
+                    analyserRef.current = ctx.createAnalyser();
+                    analyserRef.current.fftSize = 256;
+                    const masterGain = ctx.createGain();
+                    masterGain.gain.value = 0.8;
+
+                    // --- CONEXIONES ---
+                    // Mic -> Distorsión -> Ring Mod
+                    sourceRef.current.connect(distortionNodeRef.current);
+                    distortionNodeRef.current.connect(ringModGain);
+
+                    // Salida Ring Mod se divide en dos:
+                    // A: Señal directa al analizador (Dry)
+                    ringModGain.connect(analyserRef.current);
+                    
+                    // B: Señal al Delay -> Analizador (Wet)
+                    ringModGain.connect(delayNodeRef.current);
+                    delayNodeRef.current.connect(analyserRef.current);
+
+                    // Analizador -> Master -> Speakers
+                    analyserRef.current.connect(masterGain);
+                    masterGain.connect(ctx.destination);
+
+                    setIsRecording(true);
+                    animate();
+
+                } catch (err) {
+                    console.error("Error:", err);
+                    alert("Permite el acceso al micrófono para continuar.");
+                }
+            };
+
+            const stopAudio = () => {
+                if (audioCtxRef.current) audioCtxRef.current.close();
+                if (streamRef.current) streamRef.current.getTracks().forEach(t => t.stop());
+                if (animationRef.current) cancelAnimationFrame(animationRef.current);
+                setIsRecording(false);
+                document.querySelectorAll('.mercury-blob').forEach(b => b.style.transform = 'scale(1) translate(0,0)');
+            };
+
+            const makeDistortionCurve = (amount) => {
+                const k = amount;
+                const n_samples = 44100;
+                const curve = new Float32Array(n_samples);
+                const deg = Math.PI / 180;
+                for (let i = 0; i < n_samples; ++i) {
+                    const x = (i * 2) / n_samples - 1;
+                    curve[i] = (3 + k) * x * 20 * deg / (Math.PI + k * Math.abs(x));
+                }
+                return curve;
+            };
+
+            // Updates de efectos
+            useEffect(() => {
+                if (distortionNodeRef.current) distortionNodeRef.current.curve = makeDistortionCurve(distortionAmount);
+            }, [distortionAmount]);
+
+            useEffect(() => {
+                if (oscNodeRef.current) oscNodeRef.current.frequency.setValueAtTime(modFreq, audioCtxRef.current.currentTime);
+            }, [modFreq]);
+
+            useEffect(() => {
+                if (delayNodeRef.current) delayNodeRef.current.delayTime.setValueAtTime(delayTime, audioCtxRef.current.currentTime);
+            }, [delayTime]);
+
+            const animate = () => {
+                if (!analyserRef.current) return;
+                const bufferLength = analyserRef.current.frequencyBinCount;
+                const dataArray = new Uint8Array(bufferLength);
+                analyserRef.current.getByteFrequencyData(dataArray);
+
+                let sum = 0;
+                for(let i = 0; i < bufferLength; i++) sum += dataArray[i];
+                const energy = (sum / bufferLength) / 100; 
+
+                const blobs = document.querySelectorAll('.mercury-blob');
+                blobs.forEach((blob, index) => {
+                    const time = Date.now() * 0.002;
+                    const multiplier = (index + 1) % 2 === 0 ? 1 : -1;
+                    const x = Math.sin(time + index) * (60 + (energy * 120)) * multiplier;
+                    const y = Math.cos(time * 0.8 + index) * (40 + (energy * 100));
+                    const scale = 1 + (energy * 0.8);
+                    blob.style.transform = `translate(${x}px, ${y}px) scale(${scale})`;
+                });
+                animationRef.current = requestAnimationFrame(animate);
+            };
+
+            return (
+                <div className="container">
+                    <div className="mercury-container">
+                        {/* Tamaños originales conservados */}
+                        <div className="blob mercury-blob" style={{width: 200, height: 200}}></div>
+                        <div className="blob mercury-blob" style={{width: 150, height: 150}}></div>
+                        <div className="blob mercury-blob" style={{width: 180, height: 180}}></div>
+                        <div className="blob mercury-blob" style={{width: 120, height: 120}}></div>
+                        <div className="blob mercury-blob" style={{width: 100, height: 100}}></div>
+                    </div>
+
+                    <svg style={{position: 'absolute', width: 0, height: 0}}>
+                        <defs>
+                            <filter id="goo">
+                                <feGaussianBlur in="SourceGraphic" stdDeviation="15" result="blur" />
+                                <feColorMatrix in="blur" mode="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 20 -9" result="goo" />
+                                <feComposite in="SourceGraphic" in2="goo" operator="atop"/>
+                            </filter>
+                        </defs>
+                    </svg>
+
+                    <div className="interface">
+                        <div className="header">Mercurio<span className="sub-header">sintetizado</span></div>
+
+                        <div className="controls">
+                            <button className={`record-btn ${isRecording ? 'active' : ''}`} onClick={isRecording ? stopAudio : startAudio}>
+                                {isRecording ? <SquareIcon /> : <MicIcon />}
+                            </button>
+                        </div>
+
+                        {/* Slider 1: Drive */}
+                        <div className="slider-group">
+                            <div className="label">
+                                <span><ZapIcon /> DRIVE</span>
+                                <span>{distortionAmount}</span>
+                            </div>
+                            <input type="range" min="0" max="400" value={distortionAmount} onChange={(e) => setDistortionAmount(Number(e.target.value))} />
+                        </div>
+
+                        {/* Slider 2: Ring Mod */}
+                        <div className="slider-group">
+                            <div className="label">
+                                <span><WaveIcon /> METAL</span>
+                                <span>{modFreq} Hz</span>
+                            </div>
+                            <input type="range" min="0" max="800" value={modFreq} onChange={(e) => setModFreq(Number(e.target.value))} />
+                        </div>
+
+                        {/* Slider 3: Delay (Nuevo) */}
+                        <div className="slider-group">
+                            <div className="label">
+                                <span><Wave2Icon /> DELAY</span>
+                                <span>{delayTime.toFixed(2)}s</span>
+                            </div>
+                            <input type="range" min="0" max="0.8" step="0.01" value={delayTime} onChange={(e) => setDelayTime(Number(e.target.value))} />
+                        </div>
+                        
+                        <div className="warning">⚠ USA AUDÍFONOS</div>
+                    </div>
+
+                    <div className="footer">
+                        Developed By Jonathan López
+                    </div>
+                </div>
+            );
+        };
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<MercuryApp />);
+    </script>
+</body>
+</html>
